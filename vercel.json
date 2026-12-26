@@ -5,7 +5,7 @@
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist/client",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://codebook-api.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://codebook-api-z7ja.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
