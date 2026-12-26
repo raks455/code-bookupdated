@@ -12,7 +12,7 @@ export function Saved() {
       <h1>Saved books</h1>
       {saved.length
         ? <ul className="cards">{saved.map((b) => <BookCard key={b.id} book={b} heading={b.title} />)}</ul>
-        : <p>Nothing saved yet. Open <Link to="/bsc-csit">BSc CSIT</Link> or <Link to="/bim">BIM</Link> and press the bookmark on a book to keep it here.</p>}
+        : <p>Nothing saved yet. Open <Link to="/bsc-csit">BSc CSIT</Link>, <Link to="/bitm">BITM</Link> or <Link to="/bim">BIM</Link> and press the bookmark on a book to keep it here.</p>}
     </main>
   );
 }

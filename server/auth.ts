@@ -67,17 +67,21 @@ export function sessions(db: Db, secure: boolean) {
   };
 }
 
-/** Makes sure the admin named in the environment exists. Leaves an existing admin's password alone. */
+/**
+ * Makes sure the admin named in the environment exists and can log in with that password.
+ * Changing ADMIN_PASSWORD resets the password at the next start. Otherwise a password
+ * changed on the Account page is left alone.
+ */
 export async function ensureAdmin(db: Db, email: string | undefined, password: string | undefined) {
   if (!email || !password) return;
   if (password.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters");
   const address = email.trim().toLowerCase();
-  const [user] = await db.query<User>("SELECT id, role FROM users WHERE email = $1", [address]);
-  if (user?.role === "admin") return;
+  const [user] = await db.query("SELECT id, role, env_password_hash FROM users WHERE email = $1", [address]);
+  if (user?.role === "admin" && user.env_password_hash && (await verifyPassword(password, user.env_password_hash))) return;
   const hash = await hashPassword(password);
-  // Someone may have signed up with this address first, so replace the password and end their sessions.
+  // Also covers someone else having signed up with this address first.
   if (user) await db.query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
   await db.query(
-    `INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', $1, $2, 'admin')
-     ON CONFLICT (email) DO UPDATE SET password_hash = $2, role = 'admin'`, [address, hash]);
+    `INSERT INTO users (name, email, password_hash, env_password_hash, role) VALUES ('Admin', $1, $2, $2, 'admin')
+     ON CONFLICT (email) DO UPDATE SET password_hash = $2, env_password_hash = $2, role = 'admin'`, [address, hash]);
 }

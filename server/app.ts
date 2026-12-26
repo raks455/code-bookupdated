@@ -1,12 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { z } from "zod";
-import { MAX_NOTE_BYTES, type AdminBook, type Book, type BookLink, type Catalogue, type Message, type Session, type Subject, type User } from "../shared/types.js";
+import { MAX_NOTE_BYTES, PROGRAMS, READER_HOSTS, readable, type AdminBook, type Book, type BookLink, type Catalogue, type Member, type Message, type Overview, type Program, type Session, type Subject, type User } from "../shared/types.js";
 import { hashPassword, sessions, verifyPassword } from "./auth.js";
-import type { Db } from "./db.js";
+import { slug, type Db } from "./db.js";
 
 export interface AppOptions {
   /** Extra sites allowed to call the API, such as the Vercel address. */
@@ -42,9 +42,18 @@ const bookBody = z.object({
   title: text("Title", 200),
   author: text("Author", 200),
   cover: z.union([z.string().regex(/^[\w-]+\.\w+$/), link], "Enter a full link to the cover image").nullable(),
-  freeUrl: link.nullable(),
+  // A file of our own library, or any full address.
+  freeUrl: z.union([z.string().startsWith("/").refine(readable), link], "Enter a full link starting with https://").nullable(),
 });
 const assignBody = z.object({ bookId: z.string().max(100).nullable() });
+const subjectBody = z.object({
+  program: z.enum(Object.keys(PROGRAMS) as [Program, ...Program[]]),
+  semester: z.number().int().min(1).max(8),
+  name: text("Name", 150),
+  code: z.string().trim().max(20, "Course code is too long").nullable().transform((code) => code || null),
+  elective: z.boolean(),
+});
+const readBody = z.object({ read: z.boolean() });
 const idParam = z.coerce.number().int().positive().max(2 ** 31 - 1);
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -56,6 +65,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 interface BookRow {
   id: string; title: string; author: string; cover: string | null; free_url: string | null;
   preview_label: string | null; preview_url: string | null; mega: string | null; search: string | null; no_search: boolean;
+  licence: string | null; source_url: string | null;
 }
 
 function bookLink(b: BookRow, megaLinksWork: boolean): BookLink | null {
@@ -73,11 +83,22 @@ export function createApp(db: Db, options: AppOptions = {}) {
   const app = express();
   app.set("trust proxy", trustProxy);
   app.use(helmet({
-    contentSecurityPolicy: { directives: { "img-src": ["'self'", "data:", "https:"], "upgrade-insecure-requests": null } },
+    contentSecurityPolicy: { directives: {
+      "img-src": ["'self'", "data:", "https:"],
+      "connect-src": ["'self'", ...READER_HOSTS],
+      "script-src": ["'self'", "'wasm-unsafe-eval'"], // The page reader decodes some images with WebAssembly.
+      "upgrade-insecure-requests": null,
+    } },
   }));
 
   const api = express.Router();
   app.use("/api", api);
+
+  // Answers depend on who is asking, so shared caches must not keep them.
+  api.use((_req, res, next) => {
+    res.set("Cache-Control", "private, no-cache");
+    next();
+  });
 
   api.get("/health", async (_req, res) => {
     await db.query("SELECT 1");
@@ -133,14 +154,16 @@ export function createApp(db: Db, options: AppOptions = {}) {
   api.get("/catalogue", async (_req, res) => {
     const [books, subjects, notes] = await Promise.all([
       db.query<BookRow>("SELECT * FROM books ORDER BY title"),
-      db.query("SELECT * FROM subjects ORDER BY program, semester, position"),
-      db.query("SELECT id, subject_id, title, url FROM notes ORDER BY created_at, id"),
+      db.query("SELECT * FROM subjects ORDER BY array_position(ARRAY['csit', 'bitm', 'bim'], program), semester, elective, position"),
+      db.query("SELECT id, subject_id, title, url, author, licence, source_url FROM notes ORDER BY created_at, id"),
     ]);
     const body: Catalogue = {
-      books: books.map((b): Book => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, link: bookLink(b, megaLinksWork) })),
+      books: books.map((b): Book => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, link: bookLink(b, megaLinksWork), licence: b.licence, sourceUrl: b.source_url })),
       subjects: subjects.map((s): Subject => ({
-        id: s.id, program: s.program, semester: s.semester, name: s.name, elective: s.elective, bookId: s.book_id,
-        notes: notes.filter((n) => n.subject_id === s.id).map((n) => ({ id: n.id, title: n.title, url: n.url ?? `/api/notes/${n.id}/file` })),
+        id: s.id, program: s.program, semester: s.semester, name: s.name, code: s.code, elective: s.elective, bookId: s.book_id,
+        notes: notes.filter((n) => n.subject_id === s.id).map((n) => ({
+          id: n.id, title: n.title, url: n.url ?? `/api/notes/${n.id}/file`, author: n.author, licence: n.licence, sourceUrl: n.source_url,
+        })),
       })),
     };
     res.json(body);
@@ -150,10 +173,29 @@ export function createApp(db: Db, options: AppOptions = {}) {
     const [note] = await db.query("SELECT title, file FROM notes WHERE id = $1 AND file IS NOT NULL", [parse(idParam, req.params.id)]);
     if (!note) throw new HttpError(404, "That note no longer exists");
     const name = `${note.title}.pdf`;
+    // The page policy would stop some browsers from showing a PDF in their viewer.
+    res.removeHeader("Content-Security-Policy");
     res.set({
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="note.pdf"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c: string) => `%${c.charCodeAt(0).toString(16)}`)}`,
     }).send(Buffer.from(note.file));
+  });
+
+  // The page reader needs the size of a file on another site before it can load parts of it.
+  const sizes = new Map<string, number>();
+  api.get("/file-size", async (req, res) => {
+    const { url } = parse(z.object({ url: link }), req.query);
+    // Only files in the catalogue, so nobody can use this to make requests to other addresses.
+    const listed = readable(url) && (await db.query("SELECT 1 FROM books WHERE free_url = $1 UNION ALL SELECT 1 FROM notes WHERE url = $1 LIMIT 1", [url])).length;
+    if (!listed) throw new HttpError(404, "That file isn’t in the library");
+    let bytes = sizes.get(url);
+    if (!bytes) {
+      const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000), headers: { "accept-encoding": "identity" } }).catch(() => null);
+      bytes = head?.ok ? Number(head.headers.get("content-length")) : 0;
+      if (!bytes) throw new HttpError(502, "The site that hosts this file isn’t answering");
+      sizes.set(url, bytes);
+    }
+    res.json({ bytes });
   });
 
   api.post("/messages", limiter(20, 60), async (req, res) => {
@@ -178,7 +220,7 @@ export function createApp(db: Db, options: AppOptions = {}) {
     res.status(201).json(await sessionFor(user));
   });
 
-  api.post("/login", loginLimits, async (req, res) => {
+  api.post("/login", ...loginLimits, async (req, res) => {
     const body = parse(loginBody, req.body);
     const [row] = await db.query("SELECT id, name, email, role, password_hash FROM users WHERE email = $1", [body.email]);
     const valid = await verifyPassword(body.password, row?.password_hash);
@@ -234,9 +276,22 @@ export function createApp(db: Db, options: AppOptions = {}) {
     next();
   });
 
+  admin.get("/overview", async (_req, res) => {
+    const [row] = await db.query<Overview>(
+      `SELECT (SELECT count(*)::int FROM users WHERE role = 'student') AS students,
+              (SELECT count(*)::int FROM messages WHERE NOT is_read) AS unread`);
+    res.json(row);
+  });
+
   admin.get("/messages", async (_req, res) => {
     const rows = await db.query("SELECT * FROM messages ORDER BY created_at DESC, id DESC LIMIT 200");
-    res.json(rows.map((m): Message => ({ id: m.id, name: m.name, email: m.email, message: m.message, createdAt: new Date(m.created_at).toISOString() })));
+    res.json(rows.map((m): Message => ({ id: m.id, name: m.name, email: m.email, message: m.message, createdAt: new Date(m.created_at).toISOString(), read: m.is_read })));
+  });
+
+  admin.put("/messages/:id", async (req, res) => {
+    const { read } = parse(readBody, req.body);
+    await db.query("UPDATE messages SET is_read = $1 WHERE id = $2", [read, parse(idParam, req.params.id)]);
+    res.json({ ok: true });
   });
 
   admin.delete("/messages/:id", async (req, res) => {
@@ -282,13 +337,70 @@ export function createApp(db: Db, options: AppOptions = {}) {
 
   admin.put("/books/:id", async (req, res) => {
     const b = parse(bookBody, req.body);
-    const rows = await db.query("UPDATE books SET title = $1, author = $2, cover = $3, free_url = $4 WHERE id = $5 RETURNING id", [b.title, b.author, b.cover, b.freeUrl, req.params.id]);
+    const rows = await db.query(
+      // The licence belongs to the old file, so it goes when the link changes.
+      `UPDATE books SET title = $1, author = $2, cover = $3, free_url = $4,
+         licence = CASE WHEN free_url = $4 THEN licence END, source_url = CASE WHEN free_url = $4 THEN source_url END
+       WHERE id = $5 RETURNING id`,
+      [b.title, b.author, b.cover, b.freeUrl, req.params.id]);
     if (!rows.length) throw new HttpError(404, "That book no longer exists");
     res.json({ ok: true });
   });
 
   admin.delete("/books/:id", async (req, res) => {
     await db.query("DELETE FROM books WHERE id = $1", [req.params.id]);
+    res.json({ ok: true });
+  });
+
+  admin.post("/subjects", async (req, res) => {
+    const s = parse(subjectBody, req.body);
+    const rows = await db.query(
+      `INSERT INTO subjects (id, program, semester, position, name, elective, code)
+       SELECT $1, $2, $3, coalesce(max(position), -1) + 1, $4, $5, $6 FROM subjects WHERE program = $2 AND semester = $3
+       ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [`${s.program}-s${s.semester}-${slug(s.name)}`, s.program, s.semester, s.name, s.elective, s.code]);
+    if (!rows.length) throw new HttpError(409, "That semester already has a subject with this name");
+    res.status(201).json(rows[0]);
+  });
+
+  // The id stays the same when a subject is renamed, so shared links keep working.
+  admin.put("/subjects/:id", async (req, res) => {
+    const s = parse(subjectBody, req.body);
+    await requireSubject(req.params.id);
+    await db.query("UPDATE subjects SET program = $1, semester = $2, name = $3, elective = $4, code = $5 WHERE id = $6", [s.program, s.semester, s.name, s.elective, s.code, req.params.id]);
+    res.json({ ok: true });
+  });
+
+  admin.delete("/subjects/:id", async (req, res) => {
+    await db.query("DELETE FROM subjects WHERE id = $1", [req.params.id]);
+    res.json({ ok: true });
+  });
+
+  admin.get("/users", async (_req, res) => {
+    const rows = await db.query(
+      `SELECT u.id, u.name, u.email, u.role, u.created_at, count(s.book_id)::int AS saved
+       FROM users u LEFT JOIN saved_books s ON s.user_id = u.id GROUP BY u.id ORDER BY u.created_at DESC, u.id DESC LIMIT 1000`);
+    res.json(rows.map((u): Member => ({ id: u.id, name: u.name, email: u.email, role: u.role, joined: new Date(u.created_at).toISOString(), saved: u.saved })));
+  });
+
+  const studentId = async (id: unknown): Promise<number> => {
+    const [user] = await db.query<User>("SELECT id, role FROM users WHERE id = $1", [parse(idParam, id)]);
+    if (!user) throw new HttpError(404, "That person no longer has an account");
+    if (user.role === "admin") throw new HttpError(400, "Admin accounts can’t be changed here");
+    return user.id;
+  };
+
+  // There is no email service, so the admin passes the new password on.
+  admin.post("/users/:id/password", async (req, res) => {
+    const id = await studentId(req.params.id);
+    const password = randomBytes(9).toString("base64url");
+    await db.query("UPDATE users SET password_hash = $1 WHERE id = $2", [await hashPassword(password), id]);
+    await db.query("DELETE FROM sessions WHERE user_id = $1", [id]);
+    res.json({ password });
+  });
+
+  admin.delete("/users/:id", async (req, res) => {
+    await db.query("DELETE FROM users WHERE id = $1", [await studentId(req.params.id)]);
     res.json({ ok: true });
   });
 

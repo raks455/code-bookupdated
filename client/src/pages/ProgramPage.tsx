@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { PROGRAMS, type Program, type Subject } from "../../../shared/types";
+import { PROGRAMS, readable, type Program, type Subject } from "../../../shared/types";
 import { matches, ORDINALS } from "../search";
 import { useStore } from "../store";
 import { BookCard, NoteLinks, useTitle } from "../ui";
 
 const INTRO: Record<Program, string> = {
-  csit: "Eight semesters of core subjects and electives, with a textbook for most of them.",
-  bim: "Eight semesters of information technology and management subjects.",
+  csit: "The 2079 syllabus, with every core subject and elective.",
+  bitm: "The syllabus for students admitted from 2025, when BITM took the place of BIM.",
+  bim: "The syllabus for students admitted before 2025. Newer students follow BITM.",
 };
 
 export function ProgramPage({ program }: { program: Program }) {
@@ -23,7 +24,7 @@ export function ProgramPage({ program }: { program: Program }) {
   const shown = mine.filter((s) =>
     matches(query, s, bookOf(s)) &&
     (filter === "all" ||
-      (filter === "free" && bookOf(s)?.link?.free) ||
+      (filter === "free" && (bookOf(s)?.link?.free || s.notes.some((n) => readable(n.url)))) ||
       (filter === "notes" && s.notes.length > 0) ||
       (filter === "core" && !s.elective) ||
       (filter === "elective" && s.elective)));
@@ -34,7 +35,7 @@ export function ProgramPage({ program }: { program: Program }) {
     <main id="main">
       <section className="intro band">
         <h1>{name} books</h1>
-        <p>{INTRO[program]} Books marked “Read free” can be read online at no cost.</p>
+        <p>{INTRO[program]} “Read here” opens a book or notes on this site: click a page to turn it. Other notes open on the sites of the people who made them.</p>
         <form id="tools" role="search" onSubmit={(e) => e.preventDefault()}>
           <div>
             <label htmlFor="search">Search {name}</label>
@@ -44,7 +45,7 @@ export function ProgramPage({ program }: { program: Program }) {
             <label htmlFor="filter">Show</label>
             <select id="filter" value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="all">All subjects</option>
-              <option value="free">Free to read online</option>
+              <option value="free">Free to read</option>
               <option value="notes">With notes</option>
               <option value="core">Core subjects</option>
               <option value="elective">Electives</option>
@@ -71,14 +72,14 @@ export function ProgramPage({ program }: { program: Program }) {
                 <ul className="cards">
                   {list.map((s) => {
                     const book = bookOf(s);
-                    return book && <BookCard key={s.id} id={s.id} book={book} heading={s.name} elective={s.elective} notes={s.notes} target={isTarget(s)} />;
+                    return book && <BookCard key={s.id} id={s.id} book={book} heading={s.name} code={s.code} elective={s.elective} notes={s.notes} target={isTarget(s)} />;
                   })}
                 </ul>
               )}
               {pending.length > 0 && (
                 <div className="pending">
                   <h3>No book listed yet</h3>
-                  <ul>{pending.map((s) => <li key={s.id} id={s.id} className={isTarget(s) ? "target" : undefined}>{s.name}{s.elective && <span> (elective)</span>}<NoteLinks notes={s.notes} /></li>)}</ul>
+                  <ul>{pending.map((s) => <li key={s.id} id={s.id} className={isTarget(s) ? "target" : undefined}>{s.name}{(s.code || s.elective) && <span> ({[s.code, s.elective && "elective"].filter(Boolean).join(", ")})</span>}<NoteLinks notes={s.notes} /></li>)}</ul>
                 </div>
               )}
             </section>

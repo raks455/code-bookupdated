@@ -14,7 +14,8 @@ const LIMIT = 6;
 
 const ABOUT: Record<Program, string> = {
   csit: "The four-year Bachelor of Science in Computer Science and Information Technology gives students a broad education in computing. Alongside lectures it includes a substantial amount of practical and project work, so students learn the ideas behind computer science and use them on real problems. In Nepal, 57 colleges offer it.",
-  bim: "The Bachelor in Information Management is a four-year degree from the Faculty of Management that combines information technology with management. It runs by semester over 126 credit hours and teaches students to use information systems in business and administration. More than 26 institutes in Nepal offer it.",
+  bitm: "The Bachelor of Information Technology Management is the Faculty of Management’s four-year IT degree for students admitted from 2025, in place of BIM. Its 126 credit hours join computing subjects such as cyber security, data mining and cloud computing with accounting, finance and marketing.",
+  bim: "The Bachelor in Information Management is a four-year degree from the Faculty of Management that combines information technology with management. It runs by semester over 126 credit hours and teaches students to use information systems in business and administration. It continues for students admitted before 2025.",
 };
 
 const AUDIENCE = [
@@ -94,13 +95,13 @@ function Contact() {
 }
 
 export function Home() {
-  useTitle("CodeBook: books for BSc CSIT and BIM students");
+  useTitle("CodeBook: books for BSc CSIT, BITM and BIM students");
   return (
     <main id="main">
       <section className="hero band">
         <div>
           <h1>Find the book for every subject</h1>
-          <p>Textbooks for BSc CSIT and BIM at Tribhuvan University, arranged by semester.</p>
+          <p>Textbooks and notes for BSc CSIT, BITM and BIM at Tribhuvan University, arranged by semester.</p>
           <Search />
         </div>
         <div className="shelves" aria-hidden="true">

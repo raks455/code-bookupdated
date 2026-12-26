@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
-import type { Book, Note, Session } from "../../shared/types";
+import { Link, useLocation, useNavigate } from "react-router";
+import { readable, type Book, type Note, type Session } from "../../shared/types";
 import { api } from "./api";
 import { useStore } from "./store";
 
@@ -38,11 +38,23 @@ export const formValues = (event: FormEvent<HTMLFormElement>) => {
 export const ErrorText = ({ children }: { children: string }) => <p className="error" role="alert">{children}</p>;
 
 export function NoteLinks({ notes }: { notes: Note[] }) {
-  if (!notes.length) return null;
+  const here = notes.filter((n) => readable(n.url));
+  const elsewhere = notes.filter((n) => !readable(n.url));
   return (
-    <ul className="notes">
-      {notes.map((n) => <li key={n.id}><a href={n.url} target="_blank" rel="noopener">Notes: {n.title}</a></li>)}
-    </ul>
+    <>
+      {here.length > 0 && (
+        <div className="notes here">
+          <h4>Read here</h4>
+          <ul>{here.map((n) => <li key={n.id}><Link to={`/read/note/${n.id}`}>{n.title}</Link></li>)}</ul>
+        </div>
+      )}
+      {elsewhere.length > 0 && (
+        <div className="notes">
+          <h4>Notes on other sites</h4>
+          <ul>{elsewhere.map((n) => <li key={n.id}><a href={n.url} target="_blank" rel="noopener">{n.title}</a></li>)}</ul>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -63,31 +75,37 @@ function SaveButton({ book }: { book: Book }) {
   );
 }
 
+export function Cover({ title, cover }: { title: string; cover: string | null }) {
+  if (!cover) return <div className="title-only">{title}</div>;
+  return <img src={/^https?:/.test(cover) ? cover : `/images/${cover}`} alt="" loading="lazy" />;
+}
+
 interface CardProps {
   book: Book;
   heading: string;
+  code?: string | null;
   elective?: boolean;
   notes?: Note[];
   id?: string;
   target?: boolean;
 }
 
-export function BookCard({ book, heading, elective, notes = [], id, target }: CardProps) {
+export function BookCard({ book, heading, code, elective, notes = [], id, target }: CardProps) {
   const { link } = book;
+  const { pathname } = useLocation();
   return (
     <li className={target ? "card target" : "card"} id={id}>
       <div className="cover">
-        {book.cover
-          ? <img src={/^https?:/.test(book.cover) ? book.cover : `/images/${book.cover}`} alt="" loading="lazy" />
-          : <div className="title-only">{book.title}</div>}
+        <Cover title={book.title} cover={book.cover} />
         <SaveButton book={book} />
       </div>
       <h3>{heading}</h3>
-      {elective && <span className="tag">Elective</span>}
+      {(code || elective) && <span className="tag">{[code, elective && "Elective"].filter(Boolean).join(", ")}</span>}
       <p>{heading !== book.title && <>{book.title}<br /></>}<span>{book.author}</span></p>
       <NoteLinks notes={notes} />
-      {link
-        ? <a className={link.free ? "button free" : "button"} href={link.url} target="_blank" rel="noopener" aria-label={`${link.label}: ${book.title}`}>{link.label}</a>
+      {link && readable(link.url)
+        ? <Link className="button free" to={`/read/book/${book.id}`} state={{ from: id ? `${pathname}#${id}` : pathname }} aria-label={`Read here: ${book.title}`}>Read here</Link>
+        : link ? <a className={link.free ? "button free" : "button"} href={link.url} target="_blank" rel="noopener" aria-label={`${link.label}: ${book.title}`}>{link.label}</a>
         : <span className="unavailable">Not available online</span>}
     </li>
   );

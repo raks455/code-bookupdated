@@ -1,7 +1,6 @@
-import type { Program } from "../shared/types.js";
-
 /* The starting catalogue. It is copied into an empty database once; after that,
-   edit books on the admin page, not here. */
+   edit books on the admin page, not here. seed-syllabus.ts then brings the subjects
+   up to the 2079 BSc CSIT and 2025 BITM syllabuses. */
 interface SeedBook {
   title: string;
   author: string;
@@ -74,7 +73,7 @@ export const BOOKS: Record<string, SeedBook> = {
 };
 
 const E = "elective";
-export const SUBJECTS: Record<Program, { semesters: SeedSubject[][] }> = {
+export const SUBJECTS: Record<"csit" | "bim", { semesters: SeedSubject[][] }> = {
   csit: {
     semesters: [
       [["Mathematics I", "calculus"], ["Introduction to Information Technology", "computers"], ["Physics", "physics"], ["C Programming", "c"], ["Digital Logic", "digital"]],
