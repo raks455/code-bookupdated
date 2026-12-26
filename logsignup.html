@@ -1,81 +1,58 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>login and Register</title>
-   <!---- <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>-->
-    <link rel="stylesheet" href="style1.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in | CodeBook</title>
+  <meta name="description" content="Log in to CodeBook or create an account.">
+  <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    
-    
-       <div>
-        <div class="form-box login" id="login-container" >
-            <h2>Login</h2>
-            <form actiom="#" id="login-form">
-                <div class="input-box">
-                    <span class="icon"><box-icon type='logo' name='gmail'></box-icon></span>
-                    <label> Email</label>
-                    <input type="Email" required placeholder="example@gmail.com">
-                </div>
-                <div class="input-box">
-                    <span class="icon"><box-icon type='solid' name='lock-alt'></box-icon></span>
-                  
-                    <label> Password</label>
-                    <input type="password" required placeholder="..............">
-                   
-                </div>
-                <div class="remember-forgot">
-                  <div> <label><input type="checkbox" > Remember me </label></div><br>
-                  <a href="#"> Forgot Password?</a>
-                </div>
-                <button type="submit"class="btn">Login</button>
-                <div class="login-register">
-                    <p>Don't have an account?  <a href="#" class="register" id="signup-link">SignUp</a></p>
-                </div>
-            </form>
-        </div>
-        <span class="icon-close"><box-icon name='x'></box-icon></span>
-        <div class="form-box register" id="signup-container" style="display:none">
-            <h2>Sign Up</h2>
-            <form actiom="#" id="signup-form">
-                <div class="input-box">
-                    <span class="icon"><box-icon type='solid' name='user-circle'></box-icon></span>
-                    <label> Username</label>
-                    <input type="text" required placeholder="username">
-                </div>
-                <div class="input-box">
-                    <span class="icon"><box-icon type='logo' name='gmail'></box-icon></span>
-                    <label> Email</label>
-                    <input type="Email" required placeholder="example@gmail.com">
-                </div>
-                <div class="input-box">
-                    <span class="icon"><box-icon type='solid' name='lock-alt'></box-icon></span>
-                  
-                    <label> Password</label>
-                    <input type="password" required placeholder="..............">
-                   
-                </div>
-            
-                <div class="remember-forgot" style="margin-right: 40px;">
-                   <label><input type="checkbox" > Agree to the terms & conditions  </label>
-            
-                </div>
-                <button type="submit"class="btn">Sign Up</button>
-                <div class="login-register">
-                    <p>Already have an account? <a href="#" class="login" id="login-link">LogIn</a></p>
-                </div>
-            </form>
-        </div>
-    </div>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site band">
+    <a class="logo" href="index.html"><img src="images/logo.svg" alt="" width="52" height="36">Code Book</a>
+    <nav aria-label="Main">
+      <a href="bsccsit.html">BSc CSIT</a>
+      <a href="bim.html">BIM</a>
+      <a href="index.html#about">About</a>
+      <a href="index.html#contact">Contact</a>
+      <a href="logsignup.html" aria-current="page">Log in</a>
+    </nav>
+  </header>
 
-    
-
-
-<script src ="script.js"></script>
-    <script src="https://unpkg.com/boxicons@2.1.4/dist/boxicons.js"></script>
-
+  <main id="main" class="account band">
+    <form id="login-form">
+      <h1>Log in</h1>
+      <label for="login-email">Email</label>
+      <input id="login-email" type="email" autocomplete="email" required>
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+      <button class="button">Log in</button>
+      <p>New here? <a href="#signup">Create an account</a></p>
+    </form>
+    <form id="signup-form" hidden>
+      <h1>Create an account</h1>
+      <label for="signup-name">Username</label>
+      <input id="signup-name" autocomplete="username" required>
+      <label for="signup-email">Email</label>
+      <input id="signup-email" type="email" autocomplete="email" required>
+      <label for="signup-password">Password</label>
+      <input id="signup-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="hint" required>
+      <small id="hint">At least 8 characters</small>
+      <button class="button">Sign up</button>
+      <p>Already have an account? <a href="#login">Log in</a></p>
+    </form>
+    <p id="notice" role="status"></p>
+  </main>
+  <footer class="band">
+    <p>© 2023 CodeBook</p>
+    <p><a href="bsccsit.html">BSc CSIT</a> <a href="bim.html">BIM</a> <a href="mailto:codebook23@gmail.com">codebook23@gmail.com</a></p>
+  </footer>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
